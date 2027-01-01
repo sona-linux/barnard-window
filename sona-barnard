@@ -133,7 +133,9 @@ Like Sona Chat, the window has views. Tab moves to the next one.
   Channels and people: Sona Chat's list of the server.
   Log: everything Sona Chat says. New lines are also spoken.
   Message box: write to your channel, or to one person.
-F10 opens the menus; every action is in them. The Menu key, Shift+F10 or
+Alt, pressed and let go by itself, or F10 opens the menus; every action
+is in them. Alt+S, E, L, G, T and H open Server, Self, List, Log,
+Settings and Help. The Menu key, Shift+F10 or
 a right click on a line opens Sona Chat's actions menu for that line (what
 F10 does in Sona Chat itself).
 
@@ -734,6 +736,43 @@ def run_gui():
     gi.require_version("Atk", "1.0")
     from gi.repository import Atk
 
+    def alt_opens_menus(win):
+        """Alt pressed and let go, with no other key in between, opens the menu
+        bar of win at its first menu, as F10 does and as on Windows. Alt with a
+        letter, Alt+Tab, and Alt as part of a screen reader's own command do not.
+        (F10 stays. The same few lines are in Sona's other programs.)"""
+        alone = [False]
+        others = (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK
+                  | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK
+                  | Gdk.ModifierType.MOD4_MASK)
+
+        def f10(time):
+            ev = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+            ev.key.window = win.get_window()
+            ev.key.keyval = Gdk.KEY_F10
+            ev.key.send_event = True
+            ev.key.time = time
+            ev.set_device(Gdk.Display.get_default().get_default_seat().get_keyboard())
+            win.emit("key-press-event", ev)
+
+        def see(_win, event):
+            # "event" comes before the window's own key handlers, so a key that
+            # one of them uses up is seen here too.
+            kind = event.type
+            if kind == Gdk.EventType.KEY_PRESS:
+                alone[0] = (event.key.keyval in (Gdk.KEY_Alt_L, Gdk.KEY_Alt_R)
+                            and not event.key.state & others)
+            elif kind == Gdk.EventType.KEY_RELEASE:
+                opens = alone[0] and event.key.keyval in (Gdk.KEY_Alt_L, Gdk.KEY_Alt_R)
+                alone[0] = False
+                if opens:
+                    f10(event.key.time)
+                    return True
+            elif kind in (Gdk.EventType.FOCUS_CHANGE, Gdk.EventType.GRAB_BROKEN):
+                alone[0] = False
+            return False
+        win.connect("event", see)
+
     class BarnardWindow(Gtk.ApplicationWindow):
         def __init__(self, app, private=False):
             # private: Sona Assist's voice help, a window of its own (see
@@ -776,6 +815,7 @@ def run_gui():
             self.add(vbox)
 
             menubar = Gtk.MenuBar()
+            alt_opens_menus(self)
             vbox.pack_start(menubar, False, False, 0)
             self.server_actions = [
                 ("_Connect or Disconnect", self.toggle_connect, "Return", None),
@@ -952,7 +992,7 @@ def run_gui():
             self.refresh_tree()
             self.update_status()
             self.sync_monitor()
-            self.log_add("Press F1 for keyboard help, F10 for the menus.", speak=False)
+            self.log_add("Press F1 for keyboard help, Alt or F10 for the menus.", speak=False)
             if self.servers_error:
                 self.log_add(f"barnard-ui's server list could not be read: {self.servers_error}. "
                              "It is left as it is until you add a server.")
